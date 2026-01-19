@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <title>直式除法 - 箭頭精確版</title>
+    <style>
+        :root {
+            --cell: 65px;
+            --primary: #3498db;
+            --success: #2ecc71;
+            --active-bg: #fff9c4;
+            --sidebar-bg: #e3f2fd;
+        }
+        body { font-family: "Microsoft JhengHei", sans-serif; background: #f0f2f5; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+        .game-container { display: flex; gap: 30px; align-items: flex-start; }
+        
+        .sidebar { background: var(--sidebar-bg); padding: 20px; border-radius: 20px; width: 200px; border: 2px solid #bbdefb; }
+        .m-row { padding: 5px; font-size: 22px; text-align: center; font-weight: bold; }
+
+        .main-panel { background: white; padding: 30px; border-radius: 25px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); width: 550px; text-align: center; }
+        .hint-box { background: #fff4e5; color: #d35400; padding: 15px; border-radius: 12px; font-weight: bold; font-size: 22px; margin-bottom: 20px; min-height: 35px; border: 1px dashed #fab1a0; }
+        
+        .division-grid {
+            display: grid;
+            grid-template-columns: var(--cell) 30px var(--cell) var(--cell);
+            grid-template-rows: repeat(6, var(--cell));
+            align-items: center; justify-content: center;
+            font-size: 34px; margin: 20px 0; position: relative;
+        }
+        .cell { display: flex; justify-content: center; align-items: center; width: 100%; height: 100%; position: relative; }
+        
+        .answer-box {
+            width: 55px; height: 55px; font-size: 32px; border: 2px solid #ccc; border-radius: 10px;
+            display: flex; align-items: center; justify-content: center; visibility: hidden;
+        }
+        .answer-box.v { visibility: visible; }
+        .answer-box.active { background-color: var(--active-bg); border: 3px solid #fbc02d; }
+        .answer-box.correct { border: 2px solid transparent; font-weight: bold; color: #2c3e50; }
+
+        /* 修正後的藍色箭頭：縮短長度，僅到橫線 */
+        .blue-arrow {
+            position: absolute; 
+            width: 3px; 
+            background-color: var(--primary);
+            /* 從被除數下方出發，向下延伸約一格的高度到等號線 */
+            top: -55px; 
+            height: 52px; 
+            visibility: hidden; 
+            z-index: 1;
+        }
+        .blue-arrow::after { 
+            content: '▼'; 
+            position: absolute; 
+            bottom: -10px; 
+            left: -7px; 
+            font-size: 14px; 
+            color: var(--primary); 
+        }
+        .blue-arrow.v { visibility: visible; }
+
+        .div-arc { border-top: 5px solid #333; border-left: 5px solid #333; border-top-left-radius: 25px; grid-column: 3/5; grid-row: 2; height: 100%; margin-top: 5px; }
+        .minus { grid-column: 2; font-weight: bold; font-size: 40px; visibility: hidden; }
+        .line { border-top: 5px solid #333; grid-column: 2/5; align-self: start; visibility: hidden; }
+        .v { visibility: visible !important; }
+
+        .keypad { display: grid; grid-template-columns: repeat(3, 80px); gap: 12px; background: #34495e; padding: 20px; border-radius: 20px; }
+        .key { width: 80px; height: 80px; background: white; border-radius: 15px; display: flex; align-items: center; justify-content: center; font-size: 32px; font-weight: bold; cursor: pointer; box-shadow: 0 6px 0 #bdc3c7; }
+        .key:active { transform: translateY(4px); box-shadow: 0 2px 0 #bdc3c7; }
+
+        #win-modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); display: none; justify-content: center; align-items: center; z-index: 1000; }
+        .modal-content { background: white; padding: 40px; border-radius: 30px; text-align: center; }
+    </style>
+</head>
+<body>
+
+<div id="win-modal">
+    <div class="modal-content">
+        <h1 style="font-size: 50px; color: #f1c40f;">🌟 完成了 🌟</h1>
+        <p id="win-text" style="font-size: 24px; color: #555;"></p>
+        <button onclick="closeModal()" style="padding: 15px 40px; font-size: 24px; background: var(--success); color: white; border: none; border-radius: 50px; cursor: pointer; font-weight: bold;">下一題</button>
+    </div>
+</div>
+
+<div class="game-container">
+    <div class="sidebar" id="multi-table"></div>
+
+    <div class="main-panel">
+        <div style="display:flex; justify-content: space-between; font-weight: bold; margin-bottom:10px;">
+            <span>二位數商練習</span>
+            <span id="score-ui" style="color:var(--success); font-size: 24px;">得分：0</span>
+        </div>
+        <div class="hint-box" id="hint">準備開始...</div>
+
+        <div class="division-grid">
+            <div class="cell" style="grid-column: 3; grid-row: 1;"><div id="q1" class="answer-box"></div></div>
+            <div class="cell" style="grid-column: 4; grid-row: 1;"><div id="q2" class="answer-box"></div></div>
+            
+            <div class="cell" style="grid-column: 1; grid-row: 2; font-weight: bold;" id="ui-sor"></div>
+            <div class="div-arc"></div>
+            <div class="cell" style="grid-column: 3; grid-row: 2;" id="d1"></div>
+            <div class="cell" style="grid-column: 4; grid-row: 2;" id="d2"></div>
+
+            <div class="cell minus" id="m1-s" style="grid-row: 3;">−</div>
+            <div class="cell" style="grid-column: 3; grid-row: 3;"><div id="m1" class="answer-box"></div></div>
+            
+            <div class="line" id="l1" style="grid-row: 4;"></div>
+            <div class="cell" style="grid-column: 3; grid-row: 4;"><div id="r1" class="answer-box"></div></div>
+            <div class="cell" style="grid-column: 4; grid-row: 4;"><div id="arr" class="blue-arrow"></div><div id="p2" class="answer-box"></div></div>
+
+            <div class="cell minus" id="m2-s" style="grid-row: 5;">−</div>
+            <div class="cell" style="grid-column: 3; grid-row: 5;"><div id="m2a" class="answer-box"></div></div>
+            <div class="cell" style="grid-column: 4; grid-row: 5;"><div id="m2b" class="answer-box"></div></div>
+            <div class="line" id="l2" style="grid-row: 6;"></div>
+            <div class="cell" style="grid-column: 4; grid-row: 6;"><div id="r2" class="answer-box"></div></div>
+        </div>
+    </div>
+    <div class="keypad" id="keys"></div>
+</div>
+
+<script>
+    let state = { score:0, step:0, sor:0, d:[], q:[], m:[], r:[], currentId: '' };
+    const stepIds = ['q1','m1','r1','p2','q2','m2a','m2b','r2'];
+
+    function init() {
+        state.sor = Math.floor(Math.random() * 8) + 2; 
+        // 確保十位數大於等於除數
+        let d1 = Math.floor(Math.random() * (10 - state.sor)) + state.sor; 
+        let d2 = Math.floor(Math.random() * 10);
+        state.d = [d1, d2];
+        
+        state.q[0] = Math.floor(d1 / state.sor);
+        state.m[0] = state.q[0] * state.sor;
+        state.r[0] = d1 - state.m[0];
+        
+        let subTotal = state.r[0] * 10 + d2;
+        state.q[1] = Math.floor(subTotal / state.sor);
+        state.m[1] = state.q[1] * state.sor;
+        state.r[1] = subTotal - state.m[1];
+
+        document.getElementById('ui-sor').innerText = state.sor;
+        document.getElementById('d1').innerText = state.d[0];
+        document.getElementById('d2').innerText = state.d[1];
+        
+        let h = "<h3>乘法表</h3>"; for(let i=1; i<=9; i++) h += `<div class="m-row">${state.sor} × ${i} = ${state.sor*i}</div>`;
+        document.getElementById('multi-table').innerHTML = h;
+
+        let kH = ""; for(let i=1; i<=9; i++) kH += `<div class="key" onclick="handleInput(${i})">${i}</div>`;
+        kH += `<div class="key" style="grid-column:span 3; background:#f1c40f;" onclick="handleInput(0)">0</div>`;
+        document.getElementById('keys').innerHTML = kH;
+
+        resetUI();
+    }
+
+    function handleInput(num) {
+        const targets = [
+            state.q[0], state.m[0], state.r[0], state.d[1],
+            state.q[1], Math.floor(state.m[1]/10), state.m[1]%10, state.r[1]
+        ];
+        const el = document.getElementById(state.currentId);
+        if (num === targets[state.step]) {
+            el.innerText = num; el.classList.remove('active'); el.classList.add('correct');
+            state.step++;
+            if (state.step >= stepIds.length) finish(); else nextStep();
+        } else {
+            el.style.backgroundColor = '#fdeaea'; 
+            setTimeout(()=>el.style.backgroundColor='', 300);
+        }
+    }
+
+    function nextStep() {
+        state.currentId = stepIds[state.step];
+        const el = document.getElementById(state.currentId);
+
+        if(state.step === 1) document.getElementById('m1-s').classList.add('v');
+        if(state.step === 2) document.getElementById('l1').classList.add('v');
+        if(state.step === 3) document.getElementById('arr').classList.add('v'); // 顯示短箭頭
+        if(state.step === 5) {
+            document.getElementById('m2-s').classList.add('v');
+            if(state.m[1] < 10) { skip('m2a'); return; }
+        }
+        if(state.step === 7) document.getElementById('l2').classList.add('v');
+
+        el.classList.add('v', 'active');
+        updateHint();
+    }
+
+    function skip(id) {
+        let box = document.getElementById(id);
+        box.innerText = "0"; box.style.visibility = "hidden";
+        state.step++; nextStep();
+    }
+
+    function updateHint() {
+        const msgs = ["十位有幾個 " + state.sor + "？", "寫下相乘的積", "相減剩餘多少？", "把個位數拉下來", "現在可以商多少？", "積的十位", "積的個位", "最後餘數"];
+        document.getElementById('hint').innerText = "💡 " + msgs[state.step];
+    }
+
+    function resetUI() {
+        state.step = 0; state.currentId = 'q1';
+        document.querySelectorAll('.answer-box, .minus, .line, .blue-arrow').forEach(e => { e.classList.remove('v', 'active', 'correct'); e.innerText = ''; });
+        document.querySelectorAll('.answer-box').forEach(e => e.style.visibility = 'hidden');
+        document.getElementById('q1').classList.add('v', 'active');
+        updateHint();
+    }
+
+    function finish() {
+        document.getElementById('win-modal').style.display = 'flex';
+        document.getElementById('win-text').innerText = `正確答案：${state.q[0]}${state.q[1]} 餘 ${state.r[1]}`;
+        state.score += 10;
+        document.getElementById('score-ui').innerText = `得分：${state.score}`;
+    }
+
+    function closeModal() {
+        document.getElementById('win-modal').style.display = 'none';
+        init();
+    }
+
+    init();
+</script>
+</body>
+</html>
